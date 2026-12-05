@@ -103,6 +103,8 @@
   },
   "translate": {
     "api_key": "",
+    "provider": "deepseek",
+    "provider_keys": {},
     "base_url": "https://api.deepseek.com",
     "model": "deepseek-flash",
     "lang": "ja",

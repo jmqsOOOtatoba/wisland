@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""日/英译中：DeepSeek（OpenAI 兼容）流式接口。参考 译声 jpsub/core/translate.py。
+"""日/英译中：OpenAI 兼容流式接口（服务商与 Key 在设置页配置，默认 DeepSeek）。参考 译声 jpsub/core/translate.py。
 
 信号
   delta(int, str)     (请求 id, 新增片段)
@@ -59,13 +59,13 @@ class _Cancelled(Exception):
 def friendly_error(e: Exception) -> str:
     if isinstance(e, httpx.HTTPStatusError):
         code = e.response.status_code
-        hints = {400: "请求格式错误", 401: "API Key 无效", 402: "DeepSeek 余额不足", 403: "无权限",
-                 404: "模型名不对", 422: "请求参数错误", 429: "请求过于频繁", 500: "服务端出错", 503: "服务繁忙"}
+        hints = {400: "请求格式错误", 401: "API Key 无效", 402: "余额不足", 403: "无权限",
+                 404: "模型名或地址不对", 422: "请求参数错误", 429: "请求过于频繁", 500: "服务端出错", 503: "服务繁忙"}
         return hints.get(code, f"HTTP {code}")
     if isinstance(e, httpx.TimeoutException):
         return "请求超时"
     if isinstance(e, httpx.ConnectError):
-        return "无法连接 DeepSeek"
+        return "无法连接翻译服务"
     if isinstance(e, TimeoutError):
         return "翻译超时"
     return str(e)[:160] or e.__class__.__name__
@@ -170,7 +170,7 @@ class TranslateService(QtCore.QObject):
         try:
             key, base, model = self._settings()
             if not key:
-                raise RuntimeError("未设置 DeepSeek API Key（设置页 → 翻译 DeepSeek）")
+                raise RuntimeError("未设置 API Key（设置页 → 翻译）")
             prompt = SYSTEM_PROMPT_EN if lang == "en" else SYSTEM_PROMPT_JA
             payload = {
                 "model": model,
@@ -215,7 +215,7 @@ class TranslateService(QtCore.QObject):
             if not self._alive(rid):
                 return
             if not out:
-                raise RuntimeError("DeepSeek 未返回译文")
+                raise RuntimeError("翻译服务未返回译文")
             self.finished.emit(rid, out)
             ui(lambda: self._add_history(text, out))
         except _Cancelled:

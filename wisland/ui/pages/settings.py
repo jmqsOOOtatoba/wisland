@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""岛内设置页：外观 / 收起展开 / 行为开关 / 邮件 / 显示页面 / 运维。即时生效，无页脚按钮。"""
+"""岛内设置页：外观 / 收起展开 / 行为开关 / 邮件 / 翻译 / 显示页面 / 运维。即时生效，无页脚按钮。"""
 from __future__ import annotations
 
 import os
+import webbrowser
 
 from PySide6 import QtGui, QtWidgets
 
@@ -36,20 +37,56 @@ _IMAP_SERVERS = (
     ("腾讯企业邮", "imap.exmail.qq.com"),
     ("网易企业邮", "imap.qiye.163.com"),
 )
+# 翻译服务商预设：(id, 显示名, 默认 base_url, 默认 model, 密钥申请页)；字段均可手动改
+_TRANSLATE_PROVIDERS = (
+    ("deepseek", "DeepSeek 深度求索", "https://api.deepseek.com", "deepseek-flash",
+     "https://platform.deepseek.com"),
+    ("dashscope", "阿里云百炼·通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus",
+     "https://bailian.console.aliyun.com"),
+    ("zhipu", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash",
+     "https://open.bigmodel.cn"),
+    ("moonshot", "月之暗面 Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k",
+     "https://platform.moonshot.cn"),
+    ("siliconflow", "硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct",
+     "https://cloud.siliconflow.cn"),
+    ("volcark", "火山方舟·豆包", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-1-6",
+     "https://console.volcengine.com/ark"),
+    ("hunyuan", "腾讯混元", "https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-turbos",
+     "https://console.cloud.tencent.com/hunyuan"),
+    ("baidu", "百度千帆·文心", "https://qianfan.baidubce.com/v2", "ernie-4.0-turbo-8k",
+     "https://console.bce.baidu.com/qianfan"),
+    ("minimax", "MiniMax", "https://api.minimax.chat/v1", "MiniMax-Text-01",
+     "https://platform.minimaxi.com"),
+    ("spark", "讯飞星火", "https://spark-api-open.xf-yun.com/v1", "generalv3.5",
+     "https://console.xfyun.cn"),
+    ("lingyi", "零一万物 Yi", "https://api.lingyiwanxi.com/v1", "yi-lightning",
+     "https://platform.lingyiwanxi.com"),
+    ("custom", "自定义（OpenAI 兼容）", "", "", ""),
+)
+
+
+def _provider(pid: str) -> tuple:
+    for p in _TRANSLATE_PROVIDERS:
+        if p[0] == pid:
+            return p
+    return _TRANSLATE_PROVIDERS[0]
 
 
 def _theme_items() -> list[tuple[str, str]]:
     return [(m, _THEME_SHORT.get(m, lab)) for m, lab in THEME_NAMES]
 
 
-def _verify_balance(key: str, base: str) -> str:
-    """ctx.translate 不可用时的轻量 Key 验证（对 {base}/user/balance 发 GET）。"""
+def _verify_models(key: str, base: str) -> str:
+    """对 {base}/models 发 GET（OpenAI 兼容标准端点）验证 Key，返回保存后的状态文案。"""
     import httpx
-    r = httpx.get(base.rstrip("/") + "/user/balance",
+    r = httpx.get(base.rstrip("/") + "/models",
                   headers={"Authorization": "Bearer " + key},
-                  timeout=10, follow_redirects=False)
-    r.raise_for_status()
-    return "ok"
+                  timeout=10, follow_redirects=True)
+    if r.status_code == 200:
+        return "已保存，Key 有效"
+    if r.status_code in (401, 403):
+        return "已保存，但密钥验证失败"
+    return "已保存（该接口不支持在线验证）"
 
 
 class SettingsPage(Page):
@@ -98,14 +135,22 @@ class SettingsPage(Page):
         self.mail_save = PillButton("保存并测试", G.CHECK, height=30, primary=True)
         self.mail_save.clicked.connect(self._save_mail)
 
-        # --- 翻译 DeepSeek（文本翻译与实时字幕共用此 Key） ---
-        self.trans_key = LineEdit("DeepSeek API Key")
+        # --- 翻译（多服务商，OpenAI 兼容；文本翻译与实时字幕共用） ---
+        self.trans_pid = "deepseek"   # 表单里选中的服务商（保存才落盘）
+        self.trans_pro_btn = PillButton(_TRANSLATE_PROVIDERS[0][1], G.DOWN, height=32)
+        self.trans_pro_btn.clicked.connect(self._pick_trans_provider)
+        self.trans_base = LineEdit("OpenAI 兼容地址，如 https://api.deepseek.com（不带 /chat/completions 后缀）")
+        self.trans_model = LineEdit("模型名，如 deepseek-flash")
+        self.trans_key = LineEdit("API Key")
         self.trans_key.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
-        self.trans_key.focus_wanted.connect(self.want_focus)
-        self.trans_key.returnPressed.connect(self._save_trans)
+        for le in (self.trans_base, self.trans_model, self.trans_key):
+            le.focus_wanted.connect(self.want_focus)
+            le.returnPressed.connect(self._save_trans)
         self.trans_status = Label("", 11, level=3)
         self.trans_save = PillButton("保存", G.CHECK, height=30, primary=True)
         self.trans_save.clicked.connect(self._save_trans)
+        self.trans_key_btn = PillButton("获取密钥", G.OPEN, height=30)
+        self.trans_key_btn.clicked.connect(self._open_key_page)
 
         # --- 运维 ---
         self.edit_btn = PillButton("编辑配置", G.OPEN, height=30)
@@ -151,10 +196,13 @@ class SettingsPage(Page):
 
         trans_card = Card(radius=16)
         trans_card.setLayout(vbox(
-            Label("翻译 DeepSeek", 13.5, W.DemiBold),
-            Label("文本翻译与实时字幕共用此 Key", 11, level=3),
+            Label("翻译", 13.5, W.DemiBold),
+            Label("选服务商填密钥；文本翻译与实时字幕共用", 11, level=3),
+            hbox(Label("服务商", 12.5, level=2), None, self.trans_pro_btn, spacing=8),
+            self.trans_base,
+            self.trans_model,
             self.trans_key,
-            hbox(self.trans_save, self.trans_status, spacing=8),
+            hbox(self.trans_save, self.trans_key_btn, self.trans_status, spacing=8),
             spacing=8, margins=(14, 10, 14, 10)))
 
         self.pages_card = Card(radius=16)
@@ -316,37 +364,96 @@ class SettingsPage(Page):
     def _mail_test_fail(self, e: Exception):
         self.mail_status.setText(f"连接失败：{str(e)[:48]}")
 
-    # ---------------- 翻译 DeepSeek ----------------
+    # ---------------- 翻译（多服务商） ----------------
+    def _stored_key(self, pid: str) -> str:
+        """该服务商已存的 Key；旧配置只有 api_key 时归到当前 provider 名下。"""
+        keys = cfg.get("translate.provider_keys")
+        key = str((keys or {}).get(pid, "") or "").strip() if isinstance(keys, dict) else ""
+        if not key and pid == str(cfg.get("translate.provider") or "deepseek"):
+            key = str(cfg.get("translate.api_key") or "").strip()
+        return key
+
     def _sync_trans(self):
         # 不预填 Key：项目要发布给他人，避免带出本机凭据
-        has = bool(str(cfg.get("translate.api_key") or "").strip())
+        pid = str(cfg.get("translate.provider") or "deepseek")
+        if not any(p[0] == pid for p in _TRANSLATE_PROVIDERS):
+            pid = "deepseek"
+        self._show_provider(pid)
+        self.trans_base.setText(str(cfg.get("translate.base_url") or ""))
+        self.trans_model.setText(str(cfg.get("translate.model") or ""))
         self.trans_key.setText("")
-        self.trans_key.setPlaceholderText("已保存，留空则不修改" if has else "DeepSeek API Key")
+        self.trans_key.setPlaceholderText(
+            "已保存，留空则不修改" if self._stored_key(pid) else "API Key")
         self.trans_status.setText("")
 
+    def _show_provider(self, pid: str):
+        """更新服务商按钮与「获取密钥」可用性（只动表单，不落盘）。"""
+        _, name, _, _, url = _provider(pid)
+        self.trans_pid = pid
+        self.trans_pro_btn.set_text(name)
+        self.trans_key_btn.setEnabled(bool(url))
+
+    def _pick_trans_provider(self):
+        """服务商下拉：选中后回填该预设默认值与已存 Key，点保存才生效。"""
+        from .system import styled_menu
+        m = styled_menu(self)
+        for pid, name, base, _model, _url in _TRANSLATE_PROVIDERS:
+            m.addAction(f"{name}    {base}" if base else name).triggered.connect(
+                lambda _=False, p=pid: self._set_trans_provider(p))
+        if self.island is not None:
+            self.island.locks.add("menu")
+            m.aboutToHide.connect(lambda: self.island.locks.discard("menu"))
+        m.popup(QtGui.QCursor.pos())
+
+    def _set_trans_provider(self, pid: str):
+        _, _name, base, model, _url = _provider(pid)
+        self._show_provider(pid)
+        self.trans_base.setText(base)
+        self.trans_model.setText(model)
+        key = self._stored_key(pid)
+        self.trans_key.setText(key)
+        self.trans_key.setPlaceholderText("已保存，留空则不修改" if key else "API Key")
+        self.trans_status.setText("")
+
+    def _open_key_page(self):
+        url = _provider(self.trans_pid)[4]
+        if url:
+            webbrowser.open(url)
+
     def _save_trans(self):
+        pid = self.trans_pid
+        base = self.trans_base.text().strip()
+        model = self.trans_model.text().strip()
         key = self.trans_key.text().strip()
-        old = str(cfg.get("translate.api_key") or "").strip()
-        if not key and not old:
+        if not pid:
+            self.trans_status.setText("请选择服务商")
+            return
+        if not base:
+            self.trans_status.setText("请填写接口地址")
+            return
+        if not model:
+            self.trans_status.setText("请填写模型名")
+            return
+        stored = self._stored_key(pid)
+        if not key and not stored:
             self.trans_status.setText("请填写 API Key")
             return
-        if key:
-            cfg.set("translate.api_key", key)
+        key = key or stored
+        keys = dict(cfg.get("translate.provider_keys") or {})
+        # 换服务商前把旧 api_key 归档到旧 id，避免覆盖后旧密钥丢失
+        old_pid = str(cfg.get("translate.provider") or "deepseek")
+        old_key = str(cfg.get("translate.api_key") or "").strip()
+        if old_key and pid != old_pid and not keys.get(old_pid):
+            keys[old_pid] = old_key
+        keys[pid] = key
+        cfg.set("translate.provider", pid)
+        cfg.set("translate.provider_keys", keys)
+        cfg.set("translate.base_url", base)
+        cfg.set("translate.model", model)
+        cfg.set("translate.api_key", key)
         self.trans_status.setText("已保存，正在验证…")
-        tr = getattr(self.ctx, "translate", None) if self.ctx is not None else None
-        if tr is not None and hasattr(tr, "balance"):
-            run_bg(tr.balance, on_done=self._trans_ok, on_error=self._trans_fail)
-        else:
-            base = str(cfg.get("translate.base_url") or "").strip() or "https://api.deepseek.com"
-            run_bg(_verify_balance, key or old, base,
-                   on_done=self._trans_ok, on_error=self._trans_fail)
-
-    def _trans_ok(self, msg):
-        # balance 对自定义 base_url 不发起请求，此时不能宣称 Key 已验证
-        if "自定义" in str(msg or ""):
-            self.trans_status.setText("已保存，自定义地址未在线验证")
-        else:
-            self.trans_status.setText("已保存，Key 有效")
+        run_bg(_verify_models, key, base,
+               on_done=self.trans_status.setText, on_error=self._trans_fail)
 
     def _trans_fail(self, e: Exception):
         self.trans_status.setText(f"已保存，验证失败：{str(e)[:48]}")

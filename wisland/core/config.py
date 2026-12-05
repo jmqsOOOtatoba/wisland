@@ -91,7 +91,9 @@ DEFAULTS: dict = {
         "app": "",                   # clash-verge.exe 路径（「打开 Clash Verge」按钮用）
     },
     "translate": {
-        "api_key": "",
+        "api_key": "",             # 当前生效 Key（服务层只读它；与 provider_keys[provider] 同步）
+        "provider": "deepseek",    # 当前服务商 id（见设置页预设表）
+        "provider_keys": {},       # {服务商 id: Key}，各家密钥独立保存
         "base_url": "https://api.deepseek.com",
         "model": "deepseek-flash",
         "lang": "ja",               # 文本翻译源语言：ja 日语 / en 英语（实时字幕固定日语）
