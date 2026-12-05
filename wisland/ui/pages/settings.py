@@ -6,9 +6,11 @@ import os
 
 from PySide6 import QtWidgets
 
+from ...core.bg import run_bg
 from ...core.config import CONFIG_PATH, DATA_DIR, cfg
+from ...services.mailcheck import MailCheckService
 from ..theme import G, W, THEME_NAMES, theme
-from ..widgets import Card, Label, PillButton, ScrollArea, Segmented, Slider, hbox, vbox
+from ..widgets import Card, Label, LineEdit, PillButton, ScrollArea, Segmented, Slider, hbox, vbox
 from .base import Page
 
 # 主题短标签（THEME_NAMES 太长，分段控件放不下）
@@ -60,6 +62,18 @@ class SettingsPage(Page):
         self.boot_btn = PillButton("", G.POWER, height=30)
         self.boot_btn.clicked.connect(self._toggle_boot)
 
+        # --- 邮件（IMAP 直连，填授权码即可收新邮件提醒） ---
+        self.mail_user = LineEdit("邮箱地址，如 xxx@qq.com")
+        self.mail_pw = LineEdit("IMAP 授权码")
+        self.mail_pw.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
+        self.mail_host = LineEdit("IMAP 服务器（留空默认 imap.qq.com）")
+        for le in (self.mail_user, self.mail_pw, self.mail_host):
+            le.focus_wanted.connect(self.want_focus)
+            le.returnPressed.connect(self._save_mail)
+        self.mail_status = Label("", 11, level=3)
+        self.mail_save = PillButton("保存并测试", G.CHECK, height=30, primary=True)
+        self.mail_save.clicked.connect(self._save_mail)
+
         # --- 运维 ---
         self.edit_btn = PillButton("编辑配置", G.OPEN, height=30)
         self.edit_btn.clicked.connect(lambda: os.startfile(str(CONFIG_PATH)))  # noqa: S606
@@ -93,6 +107,14 @@ class SettingsPage(Page):
             self._switch_row("开机自启", "登录 Windows 后自动运行", self.boot_btn),
             spacing=8, margins=(14, 10, 14, 10)))
 
+        mail_card = Card(radius=16)
+        mail_card.setLayout(vbox(
+            Label("邮件", 13.5, W.DemiBold),
+            Label("IMAP 直连邮箱，只统计未读数量；授权码在邮箱设置里生成", 11, level=3),
+            self.mail_user, self.mail_pw, self.mail_host,
+            hbox(self.mail_save, self.mail_status, spacing=8),
+            spacing=8, margins=(14, 10, 14, 10)))
+
         self.pages_card = Card(radius=16)
         self.pages_body = vbox(spacing=6)
         self.pages_card.setLayout(vbox(
@@ -109,7 +131,7 @@ class SettingsPage(Page):
 
         scroll = ScrollArea()
         scroll.inner.setLayout(vbox(
-            appearance, expand_card, behavior, self.pages_card, ops, None,
+            appearance, expand_card, behavior, mail_card, self.pages_card, ops, None,
             spacing=10, margins=(4, 4, 4, 8)))
         self.setLayout(vbox((scroll, 1)))
 
@@ -194,6 +216,46 @@ class SettingsPage(Page):
             ctx.reload_cfg()
             self.on_show()
 
+    # ---------------- 邮件 ----------------
+    @staticmethod
+    def _mail_account() -> dict:
+        accts = [a for a in (cfg.get("mail.imap") or []) if isinstance(a, dict)]
+        return accts[0] if accts else {}
+
+    def _sync_mail(self):
+        a = self._mail_account()
+        self.mail_user.setText(str(a.get("user") or ""))
+        self.mail_host.setText(str(a.get("host") or ""))
+        self.mail_pw.setText("")
+        self.mail_pw.setPlaceholderText(
+            "已保存，留空则不修改" if a.get("password") else "IMAP 授权码")
+        self.mail_status.setText("")
+
+    def _save_mail(self):
+        user = self.mail_user.text().strip()
+        pw = self.mail_pw.text().strip()
+        host = self.mail_host.text().strip() or "imap.qq.com"
+        if not user:
+            self.mail_status.setText("请填写邮箱地址")
+            return
+        old_pw = str(self._mail_account().get("password") or "")
+        if not pw and not old_pw:
+            self.mail_status.setText("请填写 IMAP 授权码")
+            return
+        acct = {"host": host, "port": 993, "user": user, "password": pw or old_pw, "enabled": True}
+        cfg.set("mail.imap", [acct])
+        self.mail_status.setText("已保存，正在连接…")
+        # 后台测试 IMAP 登录（只数未读，不触发 new_mail 提醒）
+        run_bg(MailCheckService._unseen, acct,
+               on_done=self._mail_test_ok, on_error=self._mail_test_fail)
+
+    def _mail_test_ok(self, uids):
+        n = len(uids or ())
+        self.mail_status.setText(f"连接成功，未读 {n} 封；每 2 分钟自动检查")
+
+    def _mail_test_fail(self, e: Exception):
+        self.mail_status.setText(f"连接失败：{str(e)[:48]}")
+
     # ---------------- 初始反显 ----------------
     def on_show(self):
         super().on_show()
@@ -234,6 +296,8 @@ class SettingsPage(Page):
             self._pill_on(self.boot_btn, autostart_enabled())
         except OSError:
             self._pill_on(self.boot_btn, False)
+
+        self._sync_mail()
 
     def _build_pages(self):
         """显示页面分区依赖 ctx.pages / island.nav，只在 on_show 时构建。"""
