@@ -1180,7 +1180,11 @@ class Island(QtWidgets.QWidget):
             e.ignore()
             return
         if e.button() == Qt.MouseButton.LeftButton:
-            self._press = e.position()
+            # 展开时不给岛级按下记账：页面里的标签 / 卡片不拦截鼠标，按下会冒泡到这里，
+            # 之后一移动就误触发拖拽、把展开的岛拖走（设置页文字多，尤其容易踩中）。
+            # 展开态拖动走导航栏空白处长按（nav.drag_requested → begin_drag）。
+            if not self.expanded:
+                self._press = e.position()
         elif e.button() == Qt.MouseButton.RightButton:
             self.menu_requested.emit(e.globalPosition().toPoint())
 

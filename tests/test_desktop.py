@@ -51,6 +51,27 @@ class DesktopTests(unittest.TestCase):
         island.nav.set_current("clip", emit=True)
         self.assertEqual(island.stack.currentWidget().key, "clip")
 
+    def test_expanded_content_press_does_not_arm_island_drag(self):
+        # 页面内容（标签 / 卡片）不拦截鼠标，按下会冒泡到岛本体：展开时不得进入拖拽记账，
+        # 否则按下后移动鼠标会把展开的岛拖走；收起态胶囊拖动保持可用。
+        island = self.make_island()
+        pos = QtCore.QPointF(20, 40)
+
+        def press():
+            return QtGui.QMouseEvent(
+                QtCore.QEvent.Type.MouseButtonPress, pos, pos, QtCore.QPointF(120, 200),
+                QtCore.Qt.MouseButton.LeftButton,
+                QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
+
+        with patch.object(island, "_inside", return_value=True):
+            island.expanded = True
+            island.mousePressEvent(press())
+            self.assertIsNone(island._press)
+            island.expanded = False
+            island.mousePressEvent(press())
+            self.assertIsNotNone(island._press)
+        island._press = None
+
     def test_drag_to_left_monitor_and_restore_after_display_reorder(self):
         island = self.make_island()
         primary = QtGui.QGuiApplication.primaryScreen()
