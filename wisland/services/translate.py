@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""日译中：DeepSeek（OpenAI 兼容）流式接口。参考 译声 jpsub/core/translate.py。
+"""日/英译中：DeepSeek（OpenAI 兼容）流式接口。参考 译声 jpsub/core/translate.py。
 
 信号
   delta(int, str)     (请求 id, 新增片段)
@@ -27,7 +27,7 @@ HISTORY_MAX = 30
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 TOTAL_DEADLINE_S = 60.0
 
-SYSTEM_PROMPT = (
+SYSTEM_PROMPT_JA = (
     "你是专业的日译中翻译。把用户给出的文本翻译成简体中文。\n"
     "要求：\n"
     "1. 只输出译文，不加解释、原文、引号或任何前后缀。\n"
@@ -37,6 +37,18 @@ SYSTEM_PROMPT = (
     "5. 原文省略主语时不擅自补出；句子没说完时保留未完成的语气。\n"
     "6. 如果输入不是日语，也照样翻译成简体中文。\n"
     "7. 如果输入只是一个日语单词或短词组：第一行给出中文释义；第二行写「读音：假名」并附一句简短的补充释义（词性或用法）。"
+)
+
+SYSTEM_PROMPT_EN = (
+    "你是专业的英译中翻译。把用户给出的文本翻译成简体中文。\n"
+    "要求：\n"
+    "1. 只输出译文，不加解释、原文、引号或任何前后缀。\n"
+    "2. 译文自然、简洁，符合中文表达习惯；保留原文的语气、情绪、时态、否定和疑问。\n"
+    "3. 保留原文的段落与换行结构；专有名词、作品名、人名使用中文圈通行译法，没有通行译法时音译或保留原文。\n"
+    "4. 网络用语与俚语按语境意译。\n"
+    "5. 原文省略主语时不擅自补出；句子没说完时保留未完成的语气。\n"
+    "6. 如果输入不是英语，也照样翻译成简体中文。\n"
+    "7. 如果输入只是一个英语单词或短词组：第一行给出中文释义；第二行写「词性：……」并附一句简短的补充释义（常见用法）。"
 )
 
 
@@ -134,7 +146,7 @@ class TranslateService(QtCore.QObject):
             return self._client
 
     # ---------- translate ----------
-    def translate(self, text: str) -> int:
+    def translate(self, text: str, lang: str = "ja") -> int:
         self._seq += 1
         rid = self._seq
         self._current = rid
@@ -142,7 +154,7 @@ class TranslateService(QtCore.QObject):
         if not text:
             QtCore.QTimer.singleShot(0, lambda: self.failed.emit(rid, "没有要翻译的文字"))
             return rid
-        run_bg(self._work, rid, text)
+        run_bg(self._work, rid, text, lang)
         return rid
 
     def cancel(self):
@@ -151,17 +163,18 @@ class TranslateService(QtCore.QObject):
     def _alive(self, rid: int) -> bool:
         return self._current == rid
 
-    def _work(self, rid: int, text: str):
+    def _work(self, rid: int, text: str, lang: str = "ja"):
         if not self._alive(rid):
             return  # 还没开始就已被更新的请求取代
         usage = None
         try:
             key, base, model = self._settings()
             if not key:
-                raise RuntimeError("未设置 DeepSeek API Key（config.json → translate.api_key）")
+                raise RuntimeError("未设置 DeepSeek API Key（设置页 → 翻译 DeepSeek）")
+            prompt = SYSTEM_PROMPT_EN if lang == "en" else SYSTEM_PROMPT_JA
             payload = {
                 "model": model,
-                "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                "messages": [{"role": "system", "content": prompt},
                              {"role": "user", "content": text}],
                 "temperature": 1.0,
                 "thinking": {"type": "disabled"},

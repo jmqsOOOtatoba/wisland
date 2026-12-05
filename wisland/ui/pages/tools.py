@@ -672,12 +672,17 @@ class TranslatePage(Page):
 
         self.mode = Segmented(["文本", "实时字幕", "单词本"])
         self.mode.setFixedWidth(240)
+        self.lang_seg = Segmented(["日语", "英语"])
+        self.lang_seg.changed.connect(self._on_lang)
+        lang = str(cfg.get("translate.lang", "ja") or "ja")
+        self.lang_seg.set_index(1 if lang == "en" else 0, emit=False)
+        self._apply_lang_placeholder()
         self.modes = QtWidgets.QStackedWidget()
         self.modes.addWidget(text_w)
         self.modes.addWidget(live_w)
         self.modes.addWidget(self.book)
         self.mode.changed.connect(self.modes.setCurrentIndex)
-        self.setLayout(vbox(hbox(self.mode, None), (self.modes, 1), spacing=8))
+        self.setLayout(vbox(hbox(self.mode, None, self.lang_seg), (self.modes, 1), spacing=8))
 
         lv = ctx.live
         lv.segment.connect(self.view.on_segment)
@@ -756,10 +761,19 @@ class TranslatePage(Page):
     def _style(self):
         self.out.setStyleSheet(f"color:{theme.qss_color(theme.text())};background:transparent")
 
+    def _apply_lang_placeholder(self):
+        # 实时字幕 / 单词本是日语专用，placeholder 只描述文本翻译的源语言
+        self.input.setPlaceholderText("英语" if self.lang_seg.index == 1 else "日语")
+
+    def _on_lang(self, i: int):
+        cfg.set("translate.lang", "en" if i == 1 else "ja")
+        self._apply_lang_placeholder()
+
     def go(self):
         txt = self.input.toPlainText().strip()
         if txt:
-            self.ctx.actions.translate_text(txt, show_page=True)
+            lang = "en" if self.lang_seg.index == 1 else "ja"
+            self.ctx.actions.translate_text(txt, show_page=True, lang=lang)
 
     def start(self, text: str, req: int):
         if self.input.toPlainText().strip() != text.strip():

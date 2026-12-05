@@ -42,6 +42,16 @@ def _theme_items() -> list[tuple[str, str]]:
     return [(m, _THEME_SHORT.get(m, lab)) for m, lab in THEME_NAMES]
 
 
+def _verify_balance(key: str, base: str) -> str:
+    """ctx.translate 不可用时的轻量 Key 验证（对 {base}/user/balance 发 GET）。"""
+    import httpx
+    r = httpx.get(base.rstrip("/") + "/user/balance",
+                  headers={"Authorization": "Bearer " + key},
+                  timeout=10, follow_redirects=False)
+    r.raise_for_status()
+    return "ok"
+
+
 class SettingsPage(Page):
     key, glyph, title, height = "set", G.GEAR, "设置", 380
 
@@ -88,6 +98,15 @@ class SettingsPage(Page):
         self.mail_save = PillButton("保存并测试", G.CHECK, height=30, primary=True)
         self.mail_save.clicked.connect(self._save_mail)
 
+        # --- 翻译 DeepSeek（文本翻译与实时字幕共用此 Key） ---
+        self.trans_key = LineEdit("DeepSeek API Key")
+        self.trans_key.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
+        self.trans_key.focus_wanted.connect(self.want_focus)
+        self.trans_key.returnPressed.connect(self._save_trans)
+        self.trans_status = Label("", 11, level=3)
+        self.trans_save = PillButton("保存", G.CHECK, height=30, primary=True)
+        self.trans_save.clicked.connect(self._save_trans)
+
         # --- 运维 ---
         self.edit_btn = PillButton("编辑配置", G.OPEN, height=30)
         self.edit_btn.clicked.connect(lambda: os.startfile(str(CONFIG_PATH)))  # noqa: S606
@@ -130,6 +149,14 @@ class SettingsPage(Page):
             hbox(self.mail_save, self.mail_status, spacing=8),
             spacing=8, margins=(14, 10, 14, 10)))
 
+        trans_card = Card(radius=16)
+        trans_card.setLayout(vbox(
+            Label("翻译 DeepSeek", 13.5, W.DemiBold),
+            Label("文本翻译与实时字幕共用此 Key", 11, level=3),
+            self.trans_key,
+            hbox(self.trans_save, self.trans_status, spacing=8),
+            spacing=8, margins=(14, 10, 14, 10)))
+
         self.pages_card = Card(radius=16)
         self.pages_body = vbox(spacing=6)
         self.pages_card.setLayout(vbox(
@@ -146,7 +173,7 @@ class SettingsPage(Page):
 
         scroll = ScrollArea()
         scroll.inner.setLayout(vbox(
-            appearance, expand_card, behavior, mail_card, self.pages_card, ops, None,
+            appearance, expand_card, behavior, mail_card, trans_card, self.pages_card, ops, None,
             spacing=10, margins=(4, 4, 4, 8)))
         self.setLayout(vbox((scroll, 1)))
 
@@ -289,6 +316,41 @@ class SettingsPage(Page):
     def _mail_test_fail(self, e: Exception):
         self.mail_status.setText(f"连接失败：{str(e)[:48]}")
 
+    # ---------------- 翻译 DeepSeek ----------------
+    def _sync_trans(self):
+        # 不预填 Key：项目要发布给他人，避免带出本机凭据
+        has = bool(str(cfg.get("translate.api_key") or "").strip())
+        self.trans_key.setText("")
+        self.trans_key.setPlaceholderText("已保存，留空则不修改" if has else "DeepSeek API Key")
+        self.trans_status.setText("")
+
+    def _save_trans(self):
+        key = self.trans_key.text().strip()
+        old = str(cfg.get("translate.api_key") or "").strip()
+        if not key and not old:
+            self.trans_status.setText("请填写 API Key")
+            return
+        if key:
+            cfg.set("translate.api_key", key)
+        self.trans_status.setText("已保存，正在验证…")
+        tr = getattr(self.ctx, "translate", None) if self.ctx is not None else None
+        if tr is not None and hasattr(tr, "balance"):
+            run_bg(tr.balance, on_done=self._trans_ok, on_error=self._trans_fail)
+        else:
+            base = str(cfg.get("translate.base_url") or "").strip() or "https://api.deepseek.com"
+            run_bg(_verify_balance, key or old, base,
+                   on_done=self._trans_ok, on_error=self._trans_fail)
+
+    def _trans_ok(self, msg):
+        # balance 对自定义 base_url 不发起请求，此时不能宣称 Key 已验证
+        if "自定义" in str(msg or ""):
+            self.trans_status.setText("已保存，自定义地址未在线验证")
+        else:
+            self.trans_status.setText("已保存，Key 有效")
+
+    def _trans_fail(self, e: Exception):
+        self.trans_status.setText(f"已保存，验证失败：{str(e)[:48]}")
+
     # ---------------- 初始反显 ----------------
     def on_show(self):
         super().on_show()
@@ -331,6 +393,7 @@ class SettingsPage(Page):
             self._pill_on(self.boot_btn, False)
 
         self._sync_mail()
+        self._sync_trans()
 
     def _build_pages(self):
         """显示页面分区依赖 ctx.pages / island.nav，只在 on_show 时构建。"""

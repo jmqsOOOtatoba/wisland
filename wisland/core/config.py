@@ -94,6 +94,7 @@ DEFAULTS: dict = {
         "api_key": "",
         "base_url": "https://api.deepseek.com",
         "model": "deepseek-flash",
+        "lang": "ja",               # 文本翻译源语言：ja 日语 / en 英语（实时字幕固定日语）
         "import_from": "",           # 可选：从另一个 JSON 配置的 translate.api_key 读取 Key
     },
     "apps": {

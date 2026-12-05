@@ -54,7 +54,7 @@ def balance_text(key, base):
     if not _official(base):
         return "自定义服务地址，请到服务商后台查看余额"
     if not key:
-        return "请先在 config.json 的 translate.api_key 填写 DeepSeek 密钥"
+        return "请先在设置页的「翻译 DeepSeek」填写 DeepSeek 密钥"
     response = httpx.get(DEEPSEEK + "/user/balance", headers={"Authorization": "Bearer " + key},
                          timeout=10, follow_redirects=False)
     response.raise_for_status()

@@ -53,7 +53,7 @@ Windows 10 / 11 x64 用户可在 [GitHub Releases](https://github.com/AsamiAkito
 
 | 功能 | 需要什么 |
 | --- | --- |
-| 翻译、实时字幕的中文翻译 | DeepSeek API Key → `translate.api_key` |
+| 翻译、实时字幕的中文翻译 | 设置页 → 翻译 DeepSeek 填 API Key（`translate.api_key`） |
 | Codex 额度 | 登录本机 Codex 桌面应用或 CLI，选择要查询的工作区账户，打开「用量」或点刷新 |
 | 实时字幕的日语识别 | 无需设置：第一次点「开始聆听」会自动下载识别模型（约 630 MB，可断点续传，连不上 Hugging Face 时自动改用 hf-mirror 镜像） |
 | 点词查词的词典 | 在安装目录运行 `.\runtime\python.exe scripts\download_models.py --dict`；源码版使用 `.\.venv\Scripts\python.exe scripts\download_models.py --dict` |

@@ -33,12 +33,12 @@ class Actions(QtCore.QObject):
             return
         self.translate_text(text, show_page)
 
-    def translate_text(self, text: str, show_page: bool = False):
+    def translate_text(self, text: str, show_page: bool = False, lang: str = "ja"):
         from .ui.theme import G
         text = text.strip()[:4000]
         if not text:
             return
-        rid = self.ctx.translate.translate(text)
+        rid = self.ctx.translate.translate(text, lang)
         self._trans_req = rid
         self._trans_show_page = show_page
         self.ctx.pages["trans"].start(text, rid)
