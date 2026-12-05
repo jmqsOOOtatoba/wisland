@@ -21,7 +21,7 @@ DEFAULTS: dict = {
         "pos": 0.5,                 # 沿边位置 0..1
         "screen": 0,
         "screen_name": "",          # 拖动后记住显示器名称；兼容旧配置的序号
-        "hidden_pages": [],         # 隐藏的导航页；关闭股票页也会停止行情和提醒
+        "hidden_pages": [],         # 隐藏的导航页
         "theme": "auto",            # auto / light / dark
         "hide_fullscreen": False,      # True = 前台全屏（游戏/视频）时隐藏灵动岛
         "hover_expand_ms": 120,
@@ -68,12 +68,11 @@ DEFAULTS: dict = {
             "mail": "",        # 例：C:/Program Files/Mozilla Thunderbird/thunderbird.exe
         },
     },
-    "stocks": {
-        # 自选（腾讯财经代码：sh/sz/bj + 6 位，hk + 5 位，us + 代码）；也可在股票页点 + 搜索添加、右键删除
-        "watchlist": ["sh000001", "sz399001", "sz399006", "hk00700", "usAAPL", "usNVDA", "usQQQ"],
-        "interval": 5,
-        "pct_alert": 3.0,            # 涨跌幅绝对值超过它时提醒（每只每天每个方向一次）
-        "alerts": {},                # {"sh688256": {"above": 1500, "below": 1200}}
+    "mihome": {
+        "base_url": "",    # Home Assistant 地址，例 http://homeassistant.local:8123；留空 = 页面提示未配置
+        "token": "",       # HA 长期访问令牌（HA 用户头像 → 安全 → 长期访问令牌）
+        "entities": [],    # 要显示的实体 id 列表，如 ["switch.desk_lamp", "light.bedroom"]；留空 = 自动列出所有可开关设备
+        "interval": 15,    # 状态刷新间隔（秒）
     },
     "weather": {
         "api_key": "",         # 留空 = 使用 Open-Meteo（免费、无需 Key）；填 OpenWeather Key 则改用 OpenWeather
@@ -136,7 +135,7 @@ DEFAULTS: dict = {
 def _merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (over or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ("alerts",):
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = _merge(out[k], v)
         else:
             out[k] = v

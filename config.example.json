@@ -77,19 +77,11 @@
       "mail": ""
     }
   },
-  "stocks": {
-    "watchlist": [
-      "sh000001",
-      "sz399001",
-      "sz399006",
-      "hk00700",
-      "usAAPL",
-      "usNVDA",
-      "usQQQ"
-    ],
-    "interval": 5,
-    "pct_alert": 3.0,
-    "alerts": {}
+  "mihome": {
+    "base_url": "",
+    "token": "",
+    "entities": [],
+    "interval": 15
   },
   "weather": {
     "api_key": "",

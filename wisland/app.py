@@ -129,15 +129,16 @@ def main():
     from .services.clipboard import ClipboardService
     from .services.mailcheck import MailCheckService
     from .services.media import MediaService
+    from .services.mihome import MihomeService
     from .services.notify import NotifyService
-    from .services.stocks import StockService
     from .services.system import RadioService, WindowService
     from .services.lyrics import LyricsService
     from .services.translate import TranslateService
     from .services.weather import WeatherService, weather_glyph
     from .ui.island import Island
     from .ui.pages.home import HomePage, MessagesPage
-    from .ui.pages.info import StocksPage, WeatherPage
+    from .ui.pages.info import WeatherPage
+    from .ui.pages.mihome import MihomePage
     from .ui.pages.system import ControlsPage, styled_menu
     from .ui.pages.tools import ClipboardPage, TranslatePage
     from .ui.pages.usage import UsagePage
@@ -152,7 +153,7 @@ def main():
     ctx.radio = RadioService()
     ctx.windows = WindowService()
     ctx.notify = NotifyService()
-    ctx.stocks = StockService()
+    ctx.mihome = MihomeService()
     ctx.weather = WeatherService()
     ctx.clash = ClashService()
     ctx.translate = TranslateService()
@@ -168,7 +169,7 @@ def main():
     ctx.windows.notice.connect(lambda t: ctx.island and ctx.island.activity({"glyph": _G().MESSAGE, "title": t}, 5.0))
     ctx.island = None
 
-    pages = [HomePage(ctx), MessagesPage(ctx), StocksPage(ctx), WeatherPage(ctx), ControlsPage(ctx),
+    pages = [HomePage(ctx), MessagesPage(ctx), MihomePage(ctx), WeatherPage(ctx), ControlsPage(ctx),
              ClipboardPage(ctx), TranslatePage(ctx), UsagePage(ctx)]
     ctx.pages = {p.key: p for p in pages}
     P = ctx.pages
@@ -301,15 +302,8 @@ def main():
     ctx.mailcheck.new_mail.connect(lambda user, n: ctx.notify._emit(
         {"kind": "mail", "name": "邮件", "source": "imap", "time": time.time()}))
 
-    # ---------------- 股票 ----------------
-    ctx.stocks.updated.connect(P["stock"].set_data)
-
-    def on_stock_alert(a):
-        pct = a.get("pct") or 0
-        col = theme.up() if pct > 0 else theme.down()
-        island.activity({"glyph": G.STOCK, "color": col, "title": a.get("name", a.get("code", "")),
-                         "sub": a.get("text", ""), "sub_color": col}, 5.0)
-    ctx.stocks.alert.connect(on_stock_alert)
+    # ---------------- 米家 ----------------
+    ctx.mihome.updated.connect(P["mihome"].set_data)
 
     # ---------------- 天气 ----------------
     def on_weather(d):
@@ -367,13 +361,6 @@ def main():
     island.hotkey.connect(on_hotkey)
 
     # ---------------- 菜单 / 托盘 ----------------
-    def apply_pages():
-        island.refresh_pages()
-        if "stock" in island.nav.keys():
-            ctx.stocks.start()
-        else:
-            ctx.stocks.stop()
-
     def set_page_enabled(key, enabled):
         hidden = list(cfg.get("island.hidden_pages") or [])
         if enabled:
@@ -381,14 +368,11 @@ def main():
         elif key not in hidden:
             hidden.append(key)
         cfg.set("island.hidden_pages", hidden)
-        if key == "stock":
-            apply_pages()
-        else:
-            island.refresh_pages()
+        island.refresh_pages()
 
     def reload_cfg():
         cfg.load()
-        apply_pages()
+        island.refresh_pages()
         theme.set_mode(cfg.get("island.theme", "auto"))
         island.register_hotkeys()
         P["home"].build_launcher()
@@ -534,20 +518,18 @@ def main():
     # ---------------- 启动 ----------------
     island.show()
     for s in (ctx.media, ctx.audio, ctx.brightness, ctx.radio, ctx.windows, ctx.notify,
-              ctx.weather, ctx.clash, ctx.translate, ctx.clipboard, ctx.mailcheck, ctx.learn):
+              ctx.mihome, ctx.weather, ctx.clash, ctx.translate, ctx.clipboard, ctx.mailcheck, ctx.learn):
         try:
             if hasattr(s, "start"):
                 s.start()
         except Exception:  # noqa: BLE001
             traceback.print_exc()
-    if "stock" in island.nav.keys():
-        ctx.stocks.start()
     fs_timer.start()
 
     def shutdown():
         ctx.live.stop(wait=True)
-        for s in (ctx.media, ctx.audio, ctx.brightness, ctx.radio, ctx.notify, ctx.stocks,
-                  ctx.weather, ctx.clash, ctx.translate, ctx.clipboard, ctx.mailcheck, ctx.learn):
+        for s in (ctx.media, ctx.audio, ctx.brightness, ctx.radio, ctx.notify,
+                  ctx.mihome, ctx.weather, ctx.clash, ctx.translate, ctx.clipboard, ctx.mailcheck, ctx.learn):
             try:
                 s.stop()
             except Exception:  # noqa: BLE001
