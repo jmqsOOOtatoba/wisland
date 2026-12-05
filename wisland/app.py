@@ -139,10 +139,11 @@ def main():
     from .ui.pages.home import HomePage, MessagesPage
     from .ui.pages.info import WeatherPage
     from .ui.pages.mihome import MihomePage
+    from .ui.pages.settings import SettingsPage
     from .ui.pages.system import ControlsPage, styled_menu
     from .ui.pages.tools import ClipboardPage, TranslatePage
     from .ui.pages.usage import UsagePage
-    from .ui.theme import KIND_COLORS, THEME_NAMES, G, theme
+    from .ui.theme import KIND_COLORS, G, theme
     from .ui.widgets import glyph_pixmap
 
     theme.set_mode(cfg.get("island.theme", "auto"))
@@ -170,7 +171,7 @@ def main():
     ctx.island = None
 
     pages = [HomePage(ctx), MessagesPage(ctx), MihomePage(ctx), WeatherPage(ctx), ControlsPage(ctx),
-             ClipboardPage(ctx), TranslatePage(ctx), UsagePage(ctx)]
+             ClipboardPage(ctx), TranslatePage(ctx), UsagePage(ctx), SettingsPage(ctx)]
     ctx.pages = {p.key: p for p in pages}
     P = ctx.pages
 
@@ -379,34 +380,21 @@ def main():
         ctx.weather.refresh()
         island.activity({"glyph": G.CHECK, "title": "配置已重新加载"}, 1.8)
 
+    # 设置页点击时调用（闭包定义之后注入，点击时才用到）
+    ctx.set_page_enabled = set_page_enabled
+    ctx.reload_cfg = reload_cfg
+
     def build_menu(menu: QtWidgets.QMenu):
+        # 设置类条目已迁入岛内设置页，菜单只留运维项
         pm = menu.addMenu("显示页面")
         for page in pages:
-            if page.key != "home":
+            if page.key != "home" and page.key != "set":
                 action = pm.addAction(page.title)
                 action.setCheckable(True)
                 action.setChecked(page.key in island.nav.keys())
                 action.triggered.connect(lambda checked, k=page.key: set_page_enabled(k, checked))
         menu.addAction("编辑配置 config.json").triggered.connect(lambda: os.startfile(str(CONFIG_PATH)))  # noqa: S606
         menu.addAction("重新加载配置").triggered.connect(reload_cfg)
-        tm = menu.addMenu("主题")
-        for mode, label in THEME_NAMES:
-            a = tm.addAction(("✓  " if cfg.get("island.theme") == mode else "    ") + label)
-            a.triggered.connect(lambda _=False, m=mode: (cfg.set("island.theme", m), theme.set_mode(m)))
-        em = menu.addMenu("展开方式")
-        for mode, label in (("hover", "悬停展开"), ("always", "常驻展开"), ("never", "长关")):
-            a = em.addAction(("✓  " if island.expand_mode() == mode else "    ") + label)
-            a.triggered.connect(lambda _=False, m=mode: island.set_expand_mode(m))
-        a = menu.addAction("收起时显示极简细边")
-        a.setCheckable(True)
-        a.setChecked(island.edge_strip)
-        a.triggered.connect(island.set_edge_strip)
-        a = menu.addAction(("✓  " if island.passthrough() else "    ") + "可穿透")
-        a.triggered.connect(lambda: island.set_passthrough(not island.passthrough()))
-        a = menu.addAction(("✓  " if island.capture_visible() else "    ") + "参与截图")
-        a.triggered.connect(lambda: island.set_capture_visible(not island.capture_visible()))
-        a = menu.addAction(("✓  " if autostart_enabled() else "    ") + "开机自启")
-        a.triggered.connect(lambda: set_autostart(not autostart_enabled()))
         menu.addAction("打开数据目录").triggered.connect(lambda: os.startfile(str(DATA_DIR)))  # noqa: S606
         menu.addSeparator()
         menu.addAction("退出 wisland").triggered.connect(app.quit)
@@ -453,7 +441,8 @@ def main():
     home.a_pt.set_on(island.passthrough(), None, "可穿透")
     if island.passthrough():
         compact.set_view("pet")
-    island.nav.add_right_button(G.GEAR, "设置", lambda: show_menu(QtGui.QCursor.pos()))
+    # 齿轮：岛内切到设置页；已在设置页且展开时再点则收起（toggle 语义）
+    island.nav.add_right_button(G.GEAR, "设置", lambda: island.toggle("set"))
 
     tray = QtWidgets.QSystemTrayIcon(QtGui.QIcon(glyph_pixmap(G.APPS, 32, QtGui.QColor("#4f8cff"))), app)
     tray.setToolTip("wisland 灵动岛")
