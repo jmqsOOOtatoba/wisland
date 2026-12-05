@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""岛内设置页：外观 / 收起展开 / 行为开关 / 显示页面 / 运维。即时生效，无页脚按钮。"""
+"""岛内设置页：外观 / 收起展开 / 行为开关 / 邮件 / 显示页面 / 运维。即时生效，无页脚按钮。"""
 from __future__ import annotations
 
 import os
 
-from PySide6 import QtWidgets
+from PySide6 import QtGui, QtWidgets
 
 from ...core.bg import run_bg
 from ...core.config import CONFIG_PATH, DATA_DIR, cfg
@@ -24,6 +24,18 @@ _THEME_SHORT = {
 _EXPAND_MODES = (("hover", "悬停"), ("always", "常驻"), ("never", "长关"))
 _COMPACT_VIEWS = (("clock", "时钟"), ("pet", "小形象"), ("music", "音乐"))
 _HOVER_MS_MAX = 500
+# 常见邮箱 IMAP 服务器（下拉选择，也可在输入框手动改）
+_IMAP_SERVERS = (
+    ("QQ 邮箱", "imap.qq.com"),
+    ("163 邮箱", "imap.163.com"),
+    ("126 邮箱", "imap.126.com"),
+    ("Outlook", "outlook.office365.com"),
+    ("Gmail", "imap.gmail.com"),
+    ("iCloud", "imap.mail.me.com"),
+    ("新浪邮箱", "imap.sina.cn"),
+    ("腾讯企业邮", "imap.exmail.qq.com"),
+    ("网易企业邮", "imap.qiye.163.com"),
+)
 
 
 def _theme_items() -> list[tuple[str, str]]:
@@ -67,6 +79,8 @@ class SettingsPage(Page):
         self.mail_pw = LineEdit("IMAP 授权码")
         self.mail_pw.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
         self.mail_host = LineEdit("IMAP 服务器（留空默认 imap.qq.com）")
+        self.mail_host_btn = PillButton("常见", G.DOWN, height=32)
+        self.mail_host_btn.clicked.connect(self._pick_host)
         for le in (self.mail_user, self.mail_pw, self.mail_host):
             le.focus_wanted.connect(self.want_focus)
             le.returnPressed.connect(self._save_mail)
@@ -111,7 +125,8 @@ class SettingsPage(Page):
         mail_card.setLayout(vbox(
             Label("邮件", 13.5, W.DemiBold),
             Label("IMAP 直连邮箱，只统计未读数量；授权码在邮箱设置里生成", 11, level=3),
-            self.mail_user, self.mail_pw, self.mail_host,
+            self.mail_user, self.mail_pw,
+            hbox(self.mail_host, self.mail_host_btn, spacing=8),
             hbox(self.mail_save, self.mail_status, spacing=8),
             spacing=8, margins=(14, 10, 14, 10)))
 
@@ -224,12 +239,30 @@ class SettingsPage(Page):
 
     def _sync_mail(self):
         a = self._mail_account()
-        self.mail_user.setText(str(a.get("user") or ""))
+        # 不预填邮箱地址：项目要发布给他人使用，避免带出本机账号
         self.mail_host.setText(str(a.get("host") or ""))
         self.mail_pw.setText("")
         self.mail_pw.setPlaceholderText(
             "已保存，留空则不修改" if a.get("password") else "IMAP 授权码")
         self.mail_status.setText("")
+
+    def _pick_host(self):
+        """常见 IMAP 服务器下拉；选中后填入输入框，仍可手动改。"""
+        from .system import styled_menu
+        m = styled_menu(self)
+        for label, host in _IMAP_SERVERS:
+            m.addAction(f"{label}    {host}").triggered.connect(
+                lambda _=False, h=host: self._set_host(h))
+        m.addSeparator()
+        m.addAction("手动输入…").triggered.connect(lambda: (self.mail_host.setFocus(),
+                                                           self.mail_host.selectAll()))
+        if self.island is not None:
+            self.island.locks.add("menu")
+            m.aboutToHide.connect(lambda: self.island.locks.discard("menu"))
+        m.popup(QtGui.QCursor.pos())
+
+    def _set_host(self, host: str):
+        self.mail_host.setText(host)
 
     def _save_mail(self):
         user = self.mail_user.text().strip()
